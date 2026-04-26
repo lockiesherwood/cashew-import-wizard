@@ -32,7 +32,8 @@ param(
 
 Set-Location $PSScriptRoot
 $ComposeFile = "docker-compose.yml"
-$ServiceName = "cashew-wizard"
+$ServiceName = "cashew-wizard" # Used for service filtering in logs
+$null = $ServiceName # Silence linter: variable is used in switch
 $ContainerName = "cashew-import-wizard"
 $Port = 5000
 

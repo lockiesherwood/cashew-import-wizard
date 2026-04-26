@@ -18,6 +18,7 @@ try:
     import ollama as _ollama_lib
     _OLLAMA_AVAILABLE = True
 except ImportError:
+    _ollama_lib = None
     _OLLAMA_AVAILABLE = False
 
 # Default model — small, fast, CPU-friendly. User can override via env var.
@@ -56,7 +57,7 @@ Output: [{{"description": "WOOLWORTHS 3042", "category": "Groceries", "reason": 
 
 def _build_client():
     """Return an ollama Client pointed at OLLAMA_HOST."""
-    if not _OLLAMA_AVAILABLE:
+    if not _OLLAMA_AVAILABLE or _ollama_lib is None:
         return None
     try:
         return _ollama_lib.Client(host=OLLAMA_HOST)
@@ -83,7 +84,8 @@ def is_model_available(model: str = OLLAMA_MODEL) -> bool:
         return False
     try:
         models = client.list()
-        names = [m.model for m in models.models]
+        # Filter out None values to avoid 'in' operator error
+        names = [m.model for m in models.models if m.model is not None]
         return any(model in n for n in names)
     except Exception:
         return False
