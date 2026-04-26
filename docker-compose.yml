@@ -1,0 +1,29 @@
+services:
+  ollama:
+    image: ollama/ollama:latest
+    container_name: cashew-ollama
+    restart: unless-stopped
+    volumes:
+      - ollama_data:/root/.ollama # persists downloaded models
+    # Expose on host so you can run: docker exec cashew-ollama ollama pull llama3.2:3b
+    ports:
+      - "11434:11434"
+
+  cashew-wizard:
+    build: .
+    container_name: cashew-import-wizard
+    ports:
+      - "5000:5000"
+    restart: unless-stopped
+    depends_on:
+      - ollama
+    environment:
+      - FLASK_ENV=production
+      - OLLAMA_HOST=http://ollama:11434 # internal Docker network address
+    # Persistent volume for learned category mappings
+    volumes:
+      - wizard_data:/data
+
+volumes:
+  ollama_data:
+  wizard_data:

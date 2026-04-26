@@ -1,0 +1,1873 @@
+<!doctype html>
+<html lang="en" class="h-full">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Cashew Import Wizard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script
+      defer
+      src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"
+    ></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      body {
+        font-family: "Inter", sans-serif;
+      }
+      [x-cloak] {
+        display: none !important;
+      }
+      .drop-zone-active {
+        border-color: #6366f1 !important;
+        background-color: #eef2ff !important;
+      }
+      .step-connector {
+        flex: 1;
+        height: 2px;
+        background: #e5e7eb;
+        margin: 0 8px;
+        margin-top: 16px;
+      }
+      .step-connector.done {
+        background: #6366f1;
+      }
+      .conf-high {
+        color: #16a34a;
+      }
+      .conf-medium {
+        color: #d97706;
+      }
+      .conf-low {
+        color: #dc2626;
+      }
+      .amount-pos {
+        color: #16a34a;
+      }
+      .amount-neg {
+        color: #dc2626;
+      }
+      .scrollable-table {
+        max-height: 520px;
+        overflow-y: auto;
+      }
+      .scrollable-table thead th {
+        position: sticky;
+        top: 0;
+        z-index: 10;
+        background: #f9fafb;
+      }
+    </style>
+  </head>
+  <body class="h-full bg-gray-50" x-data="wizard()" x-cloak>
+    <!-- ── Header ─────────────────────────────────────────────────── -->
+    <header class="bg-white border-b border-gray-200 shadow-sm">
+      <div class="max-w-6xl mx-auto px-6 py-4 flex items-center gap-3">
+        <span class="text-2xl">🥜</span>
+        <div>
+          <h1 class="text-lg font-bold text-gray-900 leading-none">
+            Cashew Import Wizard
+          </h1>
+          <p class="text-xs text-gray-500 mt-0.5">
+            Transform bank exports → Cashew-ready CSV
+          </p>
+        </div>
+      </div>
+    </header>
+
+    <!-- ── Step Indicator ─────────────────────────────────────────── -->
+    <div class="max-w-6xl mx-auto px-6 py-6">
+      <div class="flex items-start justify-center mb-8">
+        <template x-for="(s, i) in steps" :key="i">
+          <div class="flex items-start">
+            <div class="flex flex-col items-center">
+              <div
+                class="w-8 h-8 rounded-full flex items-center justify-center text-sm font-semibold transition-colors"
+                :class="step > i+1 ? 'bg-indigo-600 text-white' :
+                         step === i+1 ? 'bg-indigo-600 text-white ring-4 ring-indigo-100' :
+                         'bg-gray-200 text-gray-500'"
+              >
+                <span x-show="step <= i+1" x-text="i+1"></span>
+                <span x-show="step > i+1">✓</span>
+              </div>
+              <span
+                class="mt-2 text-xs font-medium text-center w-20 leading-tight"
+                :class="step === i+1 ? 'text-indigo-700' : 'text-gray-400'"
+                x-text="s"
+              ></span>
+            </div>
+            <div
+              class="step-connector mt-4"
+              :class="step > i+1 ? 'done' : ''"
+              x-show="i < steps.length - 1"
+            ></div>
+          </div>
+        </template>
+      </div>
+
+      <!-- ── Global error banner ──────────────────────────────────── -->
+      <div
+        x-show="error"
+        x-transition
+        class="mb-4 p-4 bg-red-50 border border-red-200 rounded-xl text-sm text-red-700 flex gap-2"
+      >
+        <span>⚠️</span><span x-text="error"></span>
+        <button
+          @click="error=''"
+          class="ml-auto text-red-400 hover:text-red-700"
+        >
+          ✕
+        </button>
+      </div>
+
+      <!-- ═══════════════════════════════════════════════════════════ -->
+      <!-- STEP 1 — Upload                                             -->
+      <!-- ═══════════════════════════════════════════════════════════ -->
+      <div x-show="step === 1" x-transition>
+        <div class="grid md:grid-cols-2 gap-6">
+          <!-- CSV upload -->
+          <div
+            class="bg-white rounded-2xl shadow-sm border border-gray-200 p-6"
+          >
+            <h2 class="font-semibold text-gray-900 mb-1">
+              Bank CSV Export <span class="text-red-500">*</span>
+            </h2>
+            <p class="text-sm text-gray-500 mb-4">
+              Upload the CSV file exported from your bank's internet banking.
+            </p>
+
+            <div
+              class="border-2 border-dashed border-gray-300 rounded-xl p-8 text-center cursor-pointer transition-colors"
+              id="csv-drop"
+              @dragover.prevent="$el.classList.add('drop-zone-active')"
+              @dragleave="$el.classList.remove('drop-zone-active')"
+              @drop.prevent="handleCsvDrop($event)"
+              @click="$refs.csvInput.click()"
+            >
+              <div x-show="!csvFileName">
+                <div class="text-4xl mb-3">📄</div>
+                <p class="text-sm font-medium text-gray-700">
+                  Drop CSV here or <span class="text-indigo-600">browse</span>
+                </p>
+                <p class="text-xs text-gray-400 mt-1">
+                  ING, NAB auto-detected — any bank supported
+                </p>
+              </div>
+              <div
+                x-show="csvFileName"
+                class="flex items-center justify-center gap-2"
+              >
+                <span class="text-green-500 text-xl">✓</span>
+                <span
+                  class="text-sm font-medium text-gray-800"
+                  x-text="csvFileName"
+                ></span>
+                <button
+                  @click.stop="clearCsv()"
+                  class="text-gray-400 hover:text-red-500 text-xs ml-2"
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
+            <input
+              type="file"
+              accept=".csv,text/csv"
+              x-ref="csvInput"
+              class="hidden"
+              @change="handleCsvFile($event)"
+            />
+
+            <!-- Account name -->
+            <div class="mt-4">
+              <label class="block text-sm font-medium text-gray-700 mb-1"
+                >Account / Wallet Name
+                <span class="text-gray-400 font-normal">(optional)</span></label
+              >
+              <input
+                type="text"
+                x-model="accountName"
+                placeholder="e.g. ING Savings, NAB Credit Card"
+                class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              />
+              <p class="text-xs text-gray-400 mt-1">
+                Fills the "Account" column in Cashew.
+              </p>
+            </div>
+          </div>
+
+          <!-- Cashew DB upload -->
+          <div
+            class="bg-white rounded-2xl shadow-sm border border-gray-200 p-6"
+          >
+            <h2 class="font-semibold text-gray-900 mb-1">
+              Cashew Database
+              <span class="text-gray-400 font-normal">(optional)</span>
+            </h2>
+            <p class="text-sm text-gray-500 mb-4">
+              Upload your
+              <code class="bg-gray-100 px-1 rounded text-xs">cashew.db</code> to
+              use your personal categories &amp; merchant mappings for smarter
+              auto-categorization.
+            </p>
+
+            <div
+              class="border-2 border-dashed border-gray-300 rounded-xl p-8 text-center cursor-pointer transition-colors"
+              @dragover.prevent="$el.classList.add('drop-zone-active')"
+              @dragleave="$el.classList.remove('drop-zone-active')"
+              @drop.prevent="handleDbDrop($event)"
+              @click="$refs.dbInput.click()"
+            >
+              <div x-show="!dbFileName">
+                <div class="text-4xl mb-3">🗄️</div>
+                <p class="text-sm font-medium text-gray-700">
+                  Drop cashew.db / .sql here or
+                  <span class="text-indigo-600">browse</span>
+                </p>
+                <p class="text-xs text-gray-400 mt-1">
+                  Exported from Cashew → Settings → Export Data
+                </p>
+              </div>
+              <div
+                x-show="dbFileName"
+                class="flex items-center justify-center gap-2"
+              >
+                <span class="text-green-500 text-xl">✓</span>
+                <span
+                  class="text-sm font-medium text-gray-800"
+                  x-text="dbFileName"
+                ></span>
+                <button
+                  @click.stop="clearDb()"
+                  class="text-gray-400 hover:text-red-500 text-xs ml-2"
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
+            <input
+              type="file"
+              accept=".db,.sql"
+              x-ref="dbInput"
+              class="hidden"
+              @change="handleDbFile($event)"
+            />
+
+            <div
+              x-show="categories.length > 0"
+              class="mt-4 p-3 bg-indigo-50 rounded-lg"
+            >
+              <p class="text-sm text-indigo-700 font-medium">
+                ✓ <span x-text="categories.length"></span> categories loaded
+              </p>
+              <div class="flex flex-wrap gap-1 mt-2">
+                <template x-for="cat in categories.slice(0, 12)" :key="cat.pk">
+                  <span
+                    class="text-xs bg-white border border-indigo-200 text-indigo-600 rounded-full px-2 py-0.5"
+                    x-text="cat.name"
+                  ></span>
+                </template>
+                <span
+                  x-show="categories.length > 12"
+                  class="text-xs text-indigo-400"
+                  >+<span x-text="categories.length - 12"></span> more</span
+                >
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Next button -->
+        <div class="mt-6 flex justify-end">
+          <button
+            @click="submitStep1()"
+            :disabled="!csvFile || loading"
+            class="px-6 py-2.5 bg-indigo-600 text-white rounded-xl font-medium text-sm disabled:opacity-50 disabled:cursor-not-allowed hover:bg-indigo-700 transition-colors flex items-center gap-2"
+          >
+            <span x-show="loading" class="animate-spin">⏳</span>
+            <span
+              x-text="loading ? 'Parsing…' : 'Next: Configure Mapping →'"
+            ></span>
+          </button>
+        </div>
+      </div>
+
+      <!-- ═══════════════════════════════════════════════════════════ -->
+      <!-- STEP 2 — Column Mapping                                     -->
+      <!-- ═══════════════════════════════════════════════════════════ -->
+      <div x-show="step === 2" x-transition>
+        <div class="bg-white rounded-2xl shadow-sm border border-gray-200 p-6">
+          <!-- Detected format badge -->
+          <div class="flex items-center gap-3 mb-6">
+            <h2 class="font-semibold text-gray-900 text-lg">Column Mapping</h2>
+            <span
+              class="px-3 py-1 rounded-full text-xs font-semibold"
+              :class="detectedFormat === 'UNKNOWN' ? 'bg-amber-100 text-amber-700' : 'bg-green-100 text-green-700'"
+              x-text="detectedFormat === 'UNKNOWN' ? '⚠ Unknown bank — please map columns below' : '✓ Detected: ' + detectedDisplay"
+            ></span>
+            <span
+              class="text-sm text-gray-500 ml-auto"
+              x-text="totalRows + ' transactions found'"
+            ></span>
+          </div>
+
+          <!-- Sample preview -->
+          <div class="mb-6 overflow-x-auto rounded-lg border border-gray-200">
+            <table class="text-xs w-full">
+              <thead class="bg-gray-50">
+                <tr>
+                  <template x-for="col in columns" :key="col">
+                    <th
+                      class="px-3 py-2 text-left font-semibold text-gray-600 whitespace-nowrap"
+                      x-text="col"
+                    ></th>
+                  </template>
+                </tr>
+              </thead>
+              <tbody>
+                <template x-for="(row, i) in sampleRows" :key="i">
+                  <tr class="border-t border-gray-100 hover:bg-gray-50">
+                    <template x-for="col in columns" :key="col">
+                      <td
+                        class="px-3 py-1.5 text-gray-600 max-w-xs truncate"
+                        x-text="row[col] || '—'"
+                      ></td>
+                    </template>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Mapping form -->
+          <div class="grid md:grid-cols-2 gap-6">
+            <!-- Date -->
+            <div>
+              <label class="block text-sm font-semibold text-gray-700 mb-1"
+                >Date Column <span class="text-red-500">*</span></label
+              >
+              <select
+                x-model="mapping.date_col"
+                class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              >
+                <option value="">— select —</option>
+                <template x-for="col in columns" :key="col"
+                  ><option :value="col" x-text="col"></option
+                ></template>
+              </select>
+            </div>
+
+            <!-- Date format -->
+            <div>
+              <label class="block text-sm font-semibold text-gray-700 mb-1"
+                >Date Format <span class="text-red-500">*</span></label
+              >
+              <select
+                x-model="mapping.date_format"
+                class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              >
+                <template x-for="p in dateFormatPresets" :key="p.value">
+                  <option :value="p.value" x-text="p.label"></option>
+                </template>
+              </select>
+            </div>
+
+            <!-- Amount type -->
+            <div>
+              <label class="block text-sm font-semibold text-gray-700 mb-2"
+                >Amount Type <span class="text-red-500">*</span></label
+              >
+              <div class="flex gap-4">
+                <label class="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="radio"
+                    x-model="mapping.amount_type"
+                    value="single"
+                    class="text-indigo-600"
+                  />
+                  <span class="text-sm">Single signed column</span>
+                </label>
+                <label class="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="radio"
+                    x-model="mapping.amount_type"
+                    value="split"
+                    class="text-indigo-600"
+                  />
+                  <span class="text-sm">Separate Credit / Debit</span>
+                </label>
+              </div>
+            </div>
+
+            <!-- Amount column(s) -->
+            <div>
+              <div x-show="mapping.amount_type === 'single'">
+                <label class="block text-sm font-semibold text-gray-700 mb-1"
+                  >Amount Column <span class="text-red-500">*</span></label
+                >
+                <select
+                  x-model="mapping.amount_col"
+                  class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                >
+                  <option value="">— select —</option>
+                  <template x-for="col in columns" :key="col"
+                    ><option :value="col" x-text="col"></option
+                  ></template>
+                </select>
+              </div>
+              <div
+                x-show="mapping.amount_type === 'split'"
+                class="grid grid-cols-2 gap-3"
+              >
+                <div>
+                  <label class="block text-sm font-semibold text-gray-700 mb-1"
+                    >Credit Column (+)</label
+                  >
+                  <select
+                    x-model="mapping.credit_col"
+                    class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  >
+                    <option value="">— select —</option>
+                    <template x-for="col in columns" :key="col"
+                      ><option :value="col" x-text="col"></option
+                    ></template>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-sm font-semibold text-gray-700 mb-1"
+                    >Debit Column (−)</label
+                  >
+                  <select
+                    x-model="mapping.debit_col"
+                    class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  >
+                    <option value="">— select —</option>
+                    <template x-for="col in columns" :key="col"
+                      ><option :value="col" x-text="col"></option
+                    ></template>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <!-- Title -->
+            <div>
+              <label class="block text-sm font-semibold text-gray-700 mb-1"
+                >Title / Description Column
+                <span class="text-red-500">*</span></label
+              >
+              <select
+                x-model="mapping.title_col"
+                class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              >
+                <option value="">— select —</option>
+                <template x-for="col in columns" :key="col"
+                  ><option :value="col" x-text="col"></option
+                ></template>
+              </select>
+            </div>
+
+            <!-- Merchant -->
+            <div>
+              <label class="block text-sm font-semibold text-gray-700 mb-1"
+                >Merchant Name Column
+                <span class="text-gray-400 font-normal"
+                  >(optional — preferred over title if set)</span
+                ></label
+              >
+              <select
+                x-model="mapping.merchant_col"
+                class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              >
+                <option value="">— none —</option>
+                <template x-for="col in columns" :key="col"
+                  ><option :value="col" x-text="col"></option
+                ></template>
+              </select>
+            </div>
+
+            <!-- Note -->
+            <div>
+              <label class="block text-sm font-semibold text-gray-700 mb-1"
+                >Note Column
+                <span class="text-gray-400 font-normal">(optional)</span></label
+              >
+              <select
+                x-model="mapping.note_col"
+                class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              >
+                <option value="">— none —</option>
+                <template x-for="col in columns" :key="col"
+                  ><option :value="col" x-text="col"></option
+                ></template>
+              </select>
+            </div>
+
+            <!-- Clean title -->
+            <div class="flex items-start gap-3 pt-1">
+              <input
+                type="checkbox"
+                id="clean_title"
+                x-model="mapping.clean_title"
+                class="mt-0.5 rounded text-indigo-600 focus:ring-indigo-500"
+              />
+              <div>
+                <label
+                  for="clean_title"
+                  class="text-sm font-semibold text-gray-700 cursor-pointer"
+                  >Smart title cleanup</label
+                >
+                <p class="text-xs text-gray-400 mt-0.5">
+                  Strips receipt numbers, card numbers, and banking boilerplate
+                  from ING-style descriptions (e.g. "TRANSLINK TICKETING - Visa
+                  Purchase - Receipt 1234…" → "TRANSLINK TICKETING").
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="mt-6 flex justify-between items-center gap-4">
+          <button
+            @click="step = 1"
+            class="px-4 py-2 text-sm text-gray-600 hover:text-gray-900 flex items-center gap-1"
+          >
+            ← Back
+          </button>
+
+          <!-- Ollama AI toggle -->
+          <div x-show="ollamaAvailable" class="flex items-center gap-2 text-sm">
+            <label class="flex items-center gap-2 cursor-pointer select-none">
+              <div
+                @click="useOllama = !useOllama"
+                :class="useOllama ? 'bg-violet-600' : 'bg-gray-300'"
+                class="relative w-9 h-5 rounded-full transition-colors"
+              >
+                <span
+                  :class="useOllama ? 'translate-x-4' : 'translate-x-0.5'"
+                  class="absolute top-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform"
+                ></span>
+              </div>
+              <span class="text-gray-700 font-medium"
+                >🤖 Use AI (<span x-text="ollamaModel"></span>)</span
+              >
+            </label>
+            <!-- Model not pulled yet -->
+            <span
+              x-show="!ollamaModelReady"
+              class="text-xs text-amber-600 flex items-center gap-1"
+            >
+              ⚠️ model not pulled
+              <button
+                @click="pullOllamaModel()"
+                :disabled="ollamaPulling"
+                class="underline text-indigo-600 disabled:opacity-50"
+                x-text="ollamaPulling ? 'Pulling…' : 'pull now'"
+              ></button>
+            </span>
+            <span
+              x-show="ollamaModelReady && useOllama"
+              class="text-xs text-violet-600"
+              >✓ ready</span
+            >
+          </div>
+          <span x-show="!ollamaAvailable" class="text-xs text-gray-400"
+            >🤖 AI unavailable (Ollama not running)</span
+          >
+
+          <button
+            @click="submitStep2()"
+            :disabled="!mappingValid || loading"
+            class="px-6 py-2.5 bg-indigo-600 text-white rounded-xl font-medium text-sm disabled:opacity-50 disabled:cursor-not-allowed hover:bg-indigo-700 transition-colors flex items-center gap-2"
+          >
+            <span x-show="loading" class="animate-spin">&#9203;</span>
+            <span
+              x-text="loading ? 'Processing…' : 'Next: Review Transactions →'"
+            ></span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Processing log panel (shown between step 2 and 3 while streaming) -->
+      <div
+        x-show="isProcessing"
+        x-transition
+        class="bg-white rounded-2xl shadow-sm border border-gray-200 p-6"
+      >
+        <h2
+          class="font-semibold text-gray-900 text-lg mb-4 flex items-center gap-2"
+        >
+          <span class="animate-spin inline-block">&#9203;</span> Processing
+          transactions…
+        </h2>
+
+        <!-- AI progress bar (only when AI batches are running) -->
+        <div x-show="processingTotalBatches > 0" class="mb-4">
+          <div class="flex justify-between text-xs text-gray-500 mb-1">
+            <span>AI categorization</span>
+            <span
+              x-text="processingBatch + '/' + processingTotalBatches + ' batches'"
+            ></span>
+          </div>
+          <div class="w-full bg-gray-100 rounded-full h-2">
+            <div
+              class="bg-violet-500 h-2 rounded-full transition-all duration-300"
+              :style="'width:' + Math.round((processingBatch / Math.max(processingTotalBatches,1)) * 100) + '%'"
+            ></div>
+          </div>
+        </div>
+
+        <!-- Scrollable log -->
+        <div
+          class="bg-gray-50 border border-gray-200 rounded-xl p-3 font-mono text-xs space-y-1 max-h-64 overflow-y-auto"
+          x-ref="logBox"
+        >
+          <template x-for="(entry, i) in processingLog" :key="i">
+            <div
+              :class="entry.kind === 'ai' ? 'text-violet-600' : entry.kind === 'error' ? 'text-red-600' : 'text-gray-600'"
+            >
+              <span
+                class="select-none mr-1"
+                x-text="entry.kind === 'ai' ? '&#129302;' : entry.kind === 'error' ? '&#10060;' : '&#10004;'"
+              ></span>
+              <span x-text="entry.text"></span>
+            </div>
+          </template>
+        </div>
+      </div>
+
+      <!-- ═══════════════════════════════════════════════════════════ -->
+      <!-- STEP 3 — Review & Categorize                                -->
+      <!-- ═══════════════════════════════════════════════════════════ -->
+      <div x-show="step === 3" x-transition>
+        <div class="bg-white rounded-2xl shadow-sm border border-gray-200 p-6">
+          <!-- Toolbar -->
+          <div class="flex flex-wrap items-center gap-3 mb-4">
+            <h2 class="font-semibold text-gray-900 text-lg">
+              Review Transactions
+            </h2>
+
+            <!-- Stats -->
+            <div class="flex gap-3 ml-2 text-xs">
+              <span class="bg-gray-100 text-gray-600 rounded-full px-3 py-1">
+                <span x-text="includedCount"></span> selected
+              </span>
+              <span class="bg-green-50 text-green-700 rounded-full px-3 py-1">
+                <span x-text="autoCatCount"></span> auto-categorized
+              </span>
+              <span
+                x-show="aiCatCount > 0"
+                class="bg-violet-50 text-violet-700 rounded-full px-3 py-1"
+              >
+                🤖 <span x-text="aiCatCount"></span> by AI
+              </span>
+              <span class="bg-amber-50 text-amber-700 rounded-full px-3 py-1">
+                <span x-text="uncatCount"></span> uncategorized
+              </span>
+              <!-- Quick Assign shortcut -->
+              <button
+                x-show="uncatCount > 0"
+                @click="openQuickAssign()"
+                class="bg-amber-500 hover:bg-amber-600 text-white rounded-full px-3 py-1 font-semibold transition-colors flex items-center gap-1"
+                title="Open Quick Assign — group and bulk-categorize uncategorized transactions"
+              >
+                ⚡ Quick Assign
+              </button>
+            </div>
+
+            <!-- Search -->
+            <input
+              type="text"
+              x-model="search"
+              placeholder="🔍 Filter transactions…"
+              class="border border-gray-300 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 ml-auto w-52"
+            />
+
+            <!-- Select all / none -->
+            <button
+              @click="selectAll(true)"
+              class="text-xs text-indigo-600 hover:underline"
+            >
+              Select all
+            </button>
+            <button
+              @click="selectAll(false)"
+              class="text-xs text-gray-500 hover:underline"
+            >
+              Deselect all
+            </button>
+          </div>
+
+          <!-- Bulk category bar -->
+          <div
+            x-show="categoryNames.length > 0 && transactions.length > 0"
+            class="flex flex-wrap items-center gap-2 mb-4 px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl"
+          >
+            <span class="text-xs text-gray-500 font-medium whitespace-nowrap">
+              Set category for
+              <span
+                class="font-semibold text-gray-700"
+                x-text="includedCount"
+              ></span>
+              selected:
+            </span>
+            <select
+              x-model="bulkCategory"
+              class="border border-gray-300 rounded-lg px-2 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white"
+            >
+              <option value="" disabled>Choose…</option>
+              <template x-for="cat in categoryNames" :key="cat">
+                <option :value="cat" x-text="cat"></option>
+              </template>
+            </select>
+            <button
+              @click="applyBulkCategory()"
+              :disabled="!bulkCategory || includedCount === 0"
+              class="px-3 py-1 bg-indigo-600 text-white text-xs rounded-lg font-medium disabled:opacity-40 disabled:cursor-not-allowed hover:bg-indigo-700 transition-colors"
+            >
+              Apply to selected
+            </button>
+            <span class="text-xs text-gray-400 ml-1 hidden sm:inline"
+              >(filter → Select all → apply to target a group)</span
+            >
+          </div>
+
+          <!-- Remap notice -->
+          <div
+            x-show="Object.keys(builtinRemap).length > 0"
+            class="mb-4 p-3 bg-blue-50 border border-blue-200 rounded-xl text-xs text-blue-700"
+          >
+            <span class="font-semibold">ℹ️ Category remapping active</span> —
+            builtin rule names were matched to your existing Cashew categories:
+            <div class="flex flex-wrap gap-x-3 gap-y-1 mt-1.5">
+              <template
+                x-for="[from, to] in Object.entries(builtinRemap)"
+                :key="from"
+              >
+                <span class="inline-flex items-center gap-1">
+                  <span
+                    class="bg-blue-100 rounded px-1.5 py-0.5"
+                    x-text="from"
+                  ></span>
+                  <span class="text-blue-400">→</span>
+                  <span
+                    class="bg-green-100 text-green-700 rounded px-1.5 py-0.5 font-medium"
+                    x-text="to"
+                  ></span>
+                </span>
+              </template>
+            </div>
+          </div>
+
+          <!-- Table -->
+          <div class="scrollable-table rounded-lg border border-gray-200">
+            <table class="w-full text-sm">
+              <thead>
+                <tr class="text-xs text-gray-500 uppercase tracking-wide">
+                  <th class="px-3 py-2 text-center w-8">
+                    <input
+                      type="checkbox"
+                      @change="selectAll($event.target.checked)"
+                      :checked="includedCount === filteredTransactions.length && filteredTransactions.length > 0"
+                      class="rounded text-indigo-600"
+                      title="Select / deselect all"
+                    />
+                  </th>
+                  <th class="px-3 py-2 text-left">Date</th>
+                  <th class="px-3 py-2 text-right">Amount</th>
+                  <th class="px-3 py-2 text-left">Title</th>
+                  <th class="px-3 py-2 text-left">Category</th>
+                  <th class="px-3 py-2 text-left w-24">Conf.</th>
+                  <th class="px-3 py-2 text-left">Note</th>
+                </tr>
+              </thead>
+              <tbody>
+                <template x-for="(tx, i) in pagedTransactions" :key="tx._idx">
+                  <tr
+                    class="border-t border-gray-100 hover:bg-gray-50"
+                    :class="!tx.include ? 'opacity-40' : ''"
+                  >
+                    <td class="px-3 py-2 text-center">
+                      <input
+                        type="checkbox"
+                        x-model="tx.include"
+                        class="rounded text-indigo-600"
+                      />
+                    </td>
+                    <td
+                      class="px-3 py-2 text-gray-600 whitespace-nowrap text-xs"
+                      x-text="tx.date.substring(0,10)"
+                    ></td>
+                    <td
+                      class="px-3 py-2 text-right font-mono font-medium"
+                      :class="tx.amount >= 0 ? 'amount-pos' : 'amount-neg'"
+                      x-text="(tx.amount >= 0 ? '+' : '') + tx.amount.toFixed(2)"
+                    ></td>
+                    <td class="px-3 py-2 text-gray-800 max-w-xs">
+                      <input
+                        type="text"
+                        x-model="tx.title"
+                        class="w-full bg-transparent border-0 focus:ring-1 focus:ring-indigo-400 rounded px-1 py-0.5 text-sm"
+                      />
+                    </td>
+                    <td class="px-3 py-2">
+                      <select
+                        x-model="tx.category"
+                        class="w-full border border-gray-200 rounded-lg px-2 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-400"
+                      >
+                        <template x-for="cat in categoryNames" :key="cat">
+                          <option
+                            :value="cat"
+                            :selected="cat === tx.category"
+                            x-text="cat"
+                          ></option>
+                        </template>
+                      </select>
+                    </td>
+                    <td
+                      class="px-3 py-2 text-xs whitespace-nowrap"
+                      :class="tx.confidence >= 90 ? 'conf-high' : tx.confidence >= 70 ? 'conf-medium' : 'conf-low'"
+                    >
+                      <span
+                        x-show="tx.ai_tagged"
+                        class="text-violet-500 mr-0.5"
+                        title="Categorized by AI"
+                        >🤖</span
+                      >
+                      <span
+                        x-show="tx.confidence > 0"
+                        x-text="tx.confidence + '%'"
+                      ></span>
+                      <span x-show="tx.confidence === 0" class="text-gray-300"
+                        >—</span
+                      >
+                    </td>
+                    <td class="px-3 py-2">
+                      <input
+                        type="text"
+                        x-model="tx.note"
+                        class="w-full bg-transparent border-0 focus:ring-1 focus:ring-indigo-400 rounded px-1 py-0.5 text-xs text-gray-500"
+                      />
+                    </td>
+                  </tr>
+                </template>
+                <tr x-show="filteredTransactions.length === 0">
+                  <td
+                    colspan="7"
+                    class="text-center py-8 text-gray-400 text-sm"
+                  >
+                    No transactions match your filter.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Pagination -->
+          <div
+            class="flex items-center justify-between mt-4 text-sm"
+            x-show="totalPages > 1"
+          >
+            <button
+              @click="page = Math.max(1, page - 1)"
+              :disabled="page === 1"
+              class="px-3 py-1 rounded-lg border border-gray-200 text-gray-600 disabled:opacity-30 hover:bg-gray-50"
+            >
+              ← Prev
+            </button>
+            <span class="text-gray-500"
+              >Page <span x-text="page"></span> of
+              <span x-text="totalPages"></span
+            ></span>
+            <button
+              @click="page = Math.min(totalPages, page + 1)"
+              :disabled="page === totalPages"
+              class="px-3 py-1 rounded-lg border border-gray-200 text-gray-600 disabled:opacity-30 hover:bg-gray-50"
+            >
+              Next →
+            </button>
+          </div>
+        </div>
+
+        <div class="mt-6 flex justify-between">
+          <button
+            @click="step = 2"
+            class="px-4 py-2 text-sm text-gray-600 hover:text-gray-900"
+          >
+            ← Back
+          </button>
+          <button
+            @click="submitStep3()"
+            :disabled="includedCount === 0"
+            class="px-6 py-2.5 bg-indigo-600 text-white rounded-xl font-medium text-sm disabled:opacity-50 disabled:cursor-not-allowed hover:bg-indigo-700 transition-colors"
+          >
+            Export <span x-text="includedCount"></span> Transactions →
+          </button>
+        </div>
+      </div>
+
+      <!-- ═══════════════════════════════════════════════════════════ -->
+      <!-- STEP 4 — Export                                             -->
+      <!-- ═══════════════════════════════════════════════════════════ -->
+      <div x-show="step === 4" x-transition>
+        <div
+          class="max-w-xl mx-auto bg-white rounded-2xl shadow-sm border border-gray-200 p-10 text-center"
+        >
+          <div class="text-6xl mb-4">🎉</div>
+          <h2 class="text-2xl font-bold text-gray-900 mb-2">
+            Export Complete!
+          </h2>
+          <p class="text-gray-500 mb-6">
+            Your Cashew-ready CSV has been downloaded.
+          </p>
+
+          <div
+            class="bg-gray-50 rounded-xl p-5 text-left mb-6 space-y-2 text-sm"
+          >
+            <div class="flex justify-between">
+              <span class="text-gray-500">Transactions exported</span
+              ><span class="font-semibold" x-text="includedCount"></span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-gray-500">Auto-categorized</span
+              ><span
+                class="font-semibold text-green-600"
+                x-text="autoCatCount"
+              ></span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-gray-500">Needs manual review</span
+              ><span
+                class="font-semibold text-amber-600"
+                x-text="uncatCount"
+              ></span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-gray-500">Source bank</span
+              ><span class="font-semibold" x-text="detectedDisplay"></span>
+            </div>
+            <div
+              x-show="totalLearned > 0"
+              class="flex justify-between border-t border-gray-200 pt-2 mt-2"
+            >
+              <span class="text-gray-500">🧠 Remembered mappings</span>
+              <span
+                class="font-semibold text-violet-600"
+                x-text="totalLearned + ' merchants'"
+              ></span>
+            </div>
+            <div x-show="learnedThisSession > 0" class="flex justify-between">
+              <span class="text-gray-500">✨ New this session</span>
+              <span
+                class="font-semibold text-violet-600"
+                x-text="'+' + learnedThisSession"
+              ></span>
+            </div>
+          </div>
+
+          <div
+            class="bg-indigo-50 rounded-xl p-4 text-sm text-indigo-700 text-left mb-6"
+          >
+            <p class="font-semibold mb-1">📲 Import into Cashew:</p>
+            <ol class="list-decimal list-inside space-y-1 text-indigo-600">
+              <li>Open Cashew → More → Import CSV</li>
+              <li>
+                Select
+                <code class="bg-indigo-100 px-1 rounded"
+                  >cashew_import.csv</code
+                >
+              </li>
+              <li>Confirm the preview and tap Import</li>
+            </ol>
+          </div>
+
+          <div class="flex gap-3 justify-center flex-wrap">
+            <button
+              @click="downloadAgain()"
+              class="px-5 py-2.5 bg-indigo-600 text-white rounded-xl text-sm font-medium hover:bg-indigo-700"
+            >
+              ⬇ Download Again
+            </button>
+            <button
+              @click="resetWizard()"
+              class="px-5 py-2.5 border border-gray-300 text-gray-700 rounded-xl text-sm font-medium hover:bg-gray-50"
+            >
+              ↩ Import Another File
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <!-- /max-w -->
+
+    <!-- ═══════════════════════════════════════════════════════════════ -->
+    <!-- QUICK ASSIGN OVERLAY                                            -->
+    <!-- Full-screen panel; groups uncategorized txs by merchant name.  -->
+    <!-- ═══════════════════════════════════════════════════════════════ -->
+    <div
+      x-show="qaOpen"
+      x-transition:enter="transition ease-out duration-200"
+      x-transition:enter-start="opacity-0 translate-y-3"
+      x-transition:enter-end="opacity-100 translate-y-0"
+      x-transition:leave="transition ease-in duration-150"
+      x-transition:leave-start="opacity-100 translate-y-0"
+      x-transition:leave-end="opacity-0 translate-y-3"
+      class="fixed inset-0 z-50 bg-white flex flex-col"
+      style="display: none"
+    >
+      <!-- ── Sticky header ──────────────────────────────────────── -->
+      <div
+        class="border-b border-gray-200 px-6 py-4 flex items-center gap-3 bg-white flex-shrink-0"
+      >
+        <h2 class="font-bold text-gray-900 text-lg">⚡ Quick Assign</h2>
+
+        <span
+          class="bg-amber-100 text-amber-700 text-xs rounded-full px-2.5 py-0.5 font-medium"
+          x-text="qaGroups.filter(g => !g.assignedCategory).length + ' unassigned'"
+        ></span>
+        <span
+          x-show="qaGroups.some(g => g.assignedCategory)"
+          class="bg-green-100 text-green-700 text-xs rounded-full px-2.5 py-0.5 font-medium"
+          x-text="'✓ ' + qaGroups.filter(g => g.assignedCategory).length + ' done'"
+        ></span>
+
+        <div class="flex-1"></div>
+
+        <!-- AI retry -->
+        <button
+          x-show="ollamaAvailable && ollamaModelReady && !qaAiRunning && qaGroups.some(g => !g.assignedCategory)"
+          @click="retryAI()"
+          class="px-3 py-1.5 bg-violet-600 hover:bg-violet-700 text-white text-xs rounded-lg font-medium flex items-center gap-1.5 transition-colors"
+        >
+          🤖 Ask AI
+        </button>
+        <span
+          x-show="qaAiRunning"
+          class="text-xs text-violet-600 flex items-center gap-1.5 font-medium"
+        >
+          <span class="animate-spin inline-block">⏳</span> AI running…
+        </span>
+
+        <button
+          @click="closeQuickAssign()"
+          class="ml-3 px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-sm font-medium transition-colors"
+        >
+          Done, back to review →
+        </button>
+      </div>
+
+      <!-- ── AI log bar ─────────────────────────────────────────── -->
+      <div
+        x-show="qaAiRunning || qaAiLog.length > 0"
+        class="border-b border-violet-100 bg-violet-50 px-6 py-2 flex-shrink-0"
+      >
+        <div x-show="qaAiBatch > 0 && qaAiTotalBatches > 0" class="mb-1.5">
+          <div class="w-full bg-violet-100 rounded-full h-1.5">
+            <div
+              class="bg-violet-500 h-1.5 rounded-full transition-all duration-300"
+              :style="'width:' + Math.round((qaAiBatch / Math.max(qaAiTotalBatches, 1)) * 100) + '%'"
+            ></div>
+          </div>
+        </div>
+        <div class="font-mono text-xs text-violet-700 space-y-0.5">
+          <template x-for="(line, i) in qaAiLog.slice(-4)" :key="i">
+            <div x-text="line"></div>
+          </template>
+        </div>
+      </div>
+
+      <!-- ── Top-category chip bar ──────────────────────────────── -->
+      <div
+        class="border-b border-gray-100 bg-gray-50 px-6 py-2.5 flex-shrink-0 flex items-center gap-2 flex-wrap"
+      >
+        <span class="text-xs font-semibold text-gray-500 mr-1 whitespace-nowrap"
+          >Assign selected:</span
+        >
+        <template x-for="cat in topCategories" :key="cat">
+          <button
+            @click="assignSelectedGroups(cat)"
+            class="px-3 py-1 text-xs rounded-full border border-gray-200 bg-white hover:border-indigo-500 hover:bg-indigo-50 hover:text-indigo-700 text-gray-700 transition-colors font-medium"
+            x-text="cat"
+          ></button>
+        </template>
+        <span class="text-xs text-gray-400 ml-2 hidden sm:inline"
+          >— tick rows, then click a chip</span
+        >
+      </div>
+
+      <!-- ── Group list ─────────────────────────────────────────── -->
+      <div class="flex-1 overflow-y-auto px-6 py-4">
+        <div
+          x-show="qaGroups.length === 0"
+          class="text-center py-20 text-gray-400"
+        >
+          <div class="text-5xl mb-3">🎉</div>
+          <p class="font-medium">All transactions are categorized!</p>
+          <p class="text-sm mt-1">Close this panel to review and export.</p>
+        </div>
+
+        <div class="space-y-2" x-show="qaGroups.length > 0">
+          <template x-for="(group, gi) in qaGroups" :key="gi">
+            <div
+              class="flex items-center gap-3 px-4 py-3 rounded-xl border transition-all cursor-pointer select-none"
+              :class="group.assignedCategory
+                ? 'border-green-200 bg-green-50/60'
+                : group.selected
+                  ? 'border-indigo-300 bg-indigo-50 shadow-sm'
+                  : 'border-gray-200 bg-white hover:border-gray-300 hover:shadow-sm'"
+              @click="group.selected = !group.selected"
+            >
+              <!-- Checkbox -->
+              <input
+                type="checkbox"
+                x-model="group.selected"
+                @click.stop
+                class="rounded text-indigo-600 flex-shrink-0 w-4 h-4"
+              />
+
+              <!-- Status icon -->
+              <span
+                class="flex-shrink-0 text-sm w-5 text-center"
+                x-text="group.assignedCategory ? '✅' : '❓'"
+              ></span>
+
+              <!-- Title + meta -->
+              <div class="flex-1 min-w-0">
+                <div
+                  class="font-semibold text-sm text-gray-900 truncate"
+                  x-text="group.title || '(blank title)'"
+                ></div>
+                <div
+                  class="text-xs text-gray-400 flex items-center gap-2 mt-0.5"
+                >
+                  <span
+                    x-text="group.indices.length + (group.indices.length === 1 ? ' transaction' : ' transactions')"
+                  ></span>
+                  <span
+                    class="font-mono"
+                    :class="group.totalAmount >= 0 ? 'text-green-600' : 'text-red-500'"
+                    x-text="(group.totalAmount >= 0 ? '+' : '') + group.totalAmount.toFixed(2)"
+                  ></span>
+                </div>
+              </div>
+
+              <!-- Assigned badge -->
+              <span
+                x-show="group.assignedCategory"
+                class="text-xs bg-green-100 text-green-700 rounded-full px-2.5 py-0.5 font-medium whitespace-nowrap flex-shrink-0"
+                x-text="group.assignedCategory"
+              ></span>
+
+              <!-- Per-row quick chips + More dropdown -->
+              <div
+                class="flex items-center gap-1.5 flex-wrap justify-end flex-shrink-0"
+                @click.stop
+              >
+                <template x-for="cat in topCategories.slice(0, 5)" :key="cat">
+                  <button
+                    @click="assignGroup(group, cat)"
+                    :class="group.assignedCategory === cat
+                      ? 'bg-indigo-600 text-white border-indigo-600'
+                      : 'bg-white border-gray-200 text-gray-600 hover:border-indigo-400 hover:text-indigo-600'"
+                    class="text-xs px-2.5 py-0.5 rounded-full border transition-colors font-medium"
+                    x-text="cat"
+                  ></button>
+                </template>
+                <select
+                  @change="assignGroup(group, $event.target.value); $event.target.value = ''"
+                  @click.stop
+                  class="text-xs border border-gray-200 rounded-full px-2.5 py-0.5 bg-white text-gray-500 hover:border-gray-400 cursor-pointer"
+                >
+                  <option value="" disabled selected>More…</option>
+                  <template x-for="cat in categoryNames" :key="cat">
+                    <option :value="cat" x-text="cat"></option>
+                  </template>
+                </select>
+              </div>
+            </div>
+          </template>
+        </div>
+      </div>
+
+      <!-- ── Sticky footer ──────────────────────────────────────── -->
+      <div
+        class="border-t border-gray-200 bg-gray-50 px-6 py-3 flex-shrink-0 flex items-center justify-between"
+      >
+        <div class="text-sm text-gray-500 flex items-center gap-3">
+          <span>
+            <span
+              class="font-semibold text-green-600"
+              x-text="qaGroups.filter(g => g.assignedCategory).length"
+            ></span>
+            of <span x-text="qaGroups.length"></span> groups assigned
+          </span>
+          <span
+            x-show="qaGroups.filter(g => !g.assignedCategory).length > 0"
+            class="text-amber-600 text-xs"
+          >
+            (<span
+              x-text="qaGroups.filter(g => !g.assignedCategory).reduce((n, g) => n + g.indices.length, 0)"
+            ></span>
+            still uncategorized)
+          </span>
+        </div>
+        <div class="flex items-center gap-2">
+          <button
+            x-show="qaGroups.some(g => g.selected)"
+            @click="qaGroups.forEach(g => { g.selected = false; })"
+            class="px-3 py-1.5 text-xs text-gray-600 border border-gray-300 rounded-lg hover:bg-gray-100"
+          >
+            Deselect all
+          </button>
+          <button
+            x-show="!qaGroups.some(g => g.selected) && qaGroups.some(g => !g.assignedCategory)"
+            @click="qaGroups.forEach(g => { if (!g.assignedCategory) g.selected = true; })"
+            class="px-3 py-1.5 text-xs text-gray-600 border border-gray-300 rounded-lg hover:bg-gray-100"
+          >
+            Select all unassigned
+          </button>
+          <button
+            @click="closeQuickAssign()"
+            class="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-sm font-medium transition-colors"
+          >
+            Done →
+          </button>
+        </div>
+      </div>
+    </div>
+    <!-- /Quick Assign overlay -->
+
+    <!-- ─────────────────────────────────────────────────────────── -->
+    <!-- Alpine.js Application Logic                                  -->
+    <!-- ─────────────────────────────────────────────────────────── -->
+    <script>
+      function wizard() {
+        return {
+          // ── Wizard state ─────────────────────────────────────────
+          step: 1,
+          steps: ["Upload", "Map Columns", "Review", "Export"],
+          loading: false,
+          error: "",
+
+          // ── Step 1 ───────────────────────────────────────────────
+          csvFile: null,
+          csvFileName: "",
+          dbFile: null,
+          dbFileName: "",
+          accountName: "",
+          categories: [],
+
+          // ── Ollama ────────────────────────────────────────────
+          useOllama: false,
+          ollamaAvailable: false,
+          ollamaModelReady: false,
+          ollamaModel: "",
+          ollamaPulling: false,
+
+          async init() {
+            // Silently check Ollama status on page load
+            try {
+              const res = await fetch("/api/ollama-status");
+              if (res.ok) {
+                const data = await res.json();
+                this.ollamaAvailable = data.available;
+                this.ollamaModelReady = data.model_ready;
+                this.ollamaModel = data.model;
+              }
+            } catch (_) {
+              /* Ollama not reachable — silently skip */
+            }
+          },
+
+          // ── Step 2 ───────────────────────────────────────────────
+          detectedFormat: "",
+          detectedDisplay: "",
+          columns: [],
+          sampleRows: [],
+          totalRows: 0,
+          dateFormatPresets: [],
+          mapping: {
+            date_col: "",
+            date_format: "%d/%m/%Y",
+            amount_type: "single",
+            amount_col: "",
+            credit_col: "",
+            debit_col: "",
+            title_col: "",
+            merchant_col: "",
+            note_col: "",
+            clean_title: false,
+          },
+
+          // ── Step 3 ───────────────────────────────────────────────
+          rawRows: [],
+          transactions: [],
+          categoryNames: [],
+          builtinRemap: {},
+          search: "",
+          page: 1,
+          pageSize: 25,
+          bulkCategory: "",
+          totalLearned: 0, // mappings persisted across all sessions
+          learnedThisSession: 0, // new mappings saved this export
+
+          // Processing log (SSE stream)
+          isProcessing: false,
+          processingLog: [],
+          processingBatch: 0,
+          processingTotalBatches: 0,
+
+          // Quick Assign overlay
+          qaOpen: false,
+          qaGroups: [],
+          qaAiRunning: false,
+          qaAiLog: [],
+          qaAiBatch: 0,
+          qaAiTotalBatches: 0,
+
+          // ─────────────────────────────────────────────────────────
+          // Computed-style getters (Alpine evaluates these as properties)
+          // ─────────────────────────────────────────────────────────
+
+          get filteredTransactions() {
+            if (!this.search.trim()) return this.transactions;
+            const q = this.search.toLowerCase();
+            return this.transactions.filter(
+              (tx) =>
+                (tx.title || "").toLowerCase().includes(q) ||
+                (tx.category || "").toLowerCase().includes(q) ||
+                (tx.note || "").toLowerCase().includes(q),
+            );
+          },
+
+          get totalPages() {
+            return Math.max(
+              1,
+              Math.ceil(this.filteredTransactions.length / this.pageSize),
+            );
+          },
+
+          get pagedTransactions() {
+            const start = (this.page - 1) * this.pageSize;
+            return this.filteredTransactions.slice(
+              start,
+              start + this.pageSize,
+            );
+          },
+
+          get aiCatCount() {
+            return this.transactions.filter((tx) => tx.include && tx.ai_tagged)
+              .length;
+          },
+
+          get includedCount() {
+            return this.transactions.filter((tx) => tx.include).length;
+          },
+
+          get autoCatCount() {
+            return this.transactions.filter(
+              (tx) =>
+                tx.include && tx.category && tx.category !== "Uncategorized",
+            ).length;
+          },
+
+          get uncatCount() {
+            return this.transactions.filter(
+              (tx) =>
+                tx.include && (!tx.category || tx.category === "Uncategorized"),
+            ).length;
+          },
+
+          // Top N categories by usage — used as quick-assign chips
+          get topCategories() {
+            const counts = {};
+            for (const tx of this.transactions) {
+              if (tx.category && tx.category !== "Uncategorized") {
+                counts[tx.category] = (counts[tx.category] || 0) + 1;
+              }
+            }
+            return Object.entries(counts)
+              .sort((a, b) => b[1] - a[1])
+              .slice(0, 7)
+              .map(([cat]) => cat);
+          },
+
+          get mappingValid() {
+            const m = this.mapping;
+            if (!m.date_col || !m.title_col) return false;
+            if (m.amount_type === "single" && !m.amount_col) return false;
+            if (m.amount_type === "split" && (!m.credit_col || !m.debit_col))
+              return false;
+            return true;
+          },
+
+          // ─────────────────────────────────────────────────────────
+          // File handling
+          // ─────────────────────────────────────────────────────────
+
+          applyBulkCategory() {
+            if (!this.bulkCategory || this.includedCount === 0) return;
+            this.transactions = this.transactions.map((tx) =>
+              tx.include
+                ? {
+                    ...tx,
+                    category: this.bulkCategory,
+                    confidence: 0,
+                    ai_tagged: false,
+                  }
+                : tx,
+            );
+            this.bulkCategory = "";
+          },
+
+          openQuickAssign() {
+            const groups = {};
+            for (const tx of this.transactions) {
+              if (
+                !tx.include ||
+                (tx.category && tx.category !== "Uncategorized")
+              )
+                continue;
+              const key = (tx.title || "").trim();
+              if (!groups[key]) {
+                groups[key] = {
+                  title: key,
+                  indices: [],
+                  totalAmount: 0,
+                  assignedCategory: "",
+                  selected: false,
+                };
+              }
+              groups[key].indices.push(tx._idx);
+              groups[key].totalAmount += Number(tx.amount) || 0;
+            }
+            this.qaGroups = Object.values(groups).sort(
+              (a, b) => b.indices.length - a.indices.length,
+            );
+            this.qaAiLog = [];
+            this.qaAiBatch = 0;
+            this.qaAiTotalBatches = 0;
+            this.qaOpen = true;
+          },
+
+          closeQuickAssign() {
+            this.qaOpen = false;
+          },
+
+          assignGroup(group, category) {
+            if (!category) return;
+            group.assignedCategory = category;
+            const idxSet = new Set(group.indices);
+            this.transactions = this.transactions.map((tx) =>
+              idxSet.has(tx._idx)
+                ? { ...tx, category, confidence: 100, ai_tagged: false }
+                : tx,
+            );
+          },
+
+          assignSelectedGroups(category) {
+            if (!category) return;
+            const selected = this.qaGroups.filter((g) => g.selected);
+            if (selected.length === 0) return;
+            selected.forEach((g) => this.assignGroup(g, category));
+            selected.forEach((g) => {
+              g.selected = false;
+            });
+          },
+
+          async retryAI() {
+            if (this.qaAiRunning) return;
+            this.qaAiRunning = true;
+            this.qaAiLog = [];
+            this.qaAiBatch = 0;
+            this.qaAiTotalBatches = 0;
+            try {
+              const res = await fetch("/api/ai-retry", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  transactions: this.transactions,
+                  categories: this.categories,
+                }),
+              });
+              if (!res.ok) {
+                this.qaAiLog.push("Request failed");
+                return;
+              }
+              const reader = res.body.getReader();
+              const decoder = new TextDecoder();
+              let buffer = "";
+              outer: while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                buffer += decoder.decode(value, { stream: true });
+                const lines = buffer.split("\n");
+                buffer = lines.pop();
+                for (const line of lines) {
+                  if (!line.startsWith("data: ")) continue;
+                  let event;
+                  try {
+                    event = JSON.parse(line.slice(6));
+                  } catch {
+                    continue;
+                  }
+                  if (event.type === "keepalive") continue;
+                  if (event.type === "status") {
+                    this.qaAiLog.push(event.message);
+                  } else if (event.type === "progress") {
+                    this.qaAiBatch = event.batch;
+                    this.qaAiTotalBatches = event.total_batches;
+                    this.qaAiLog.push(event.message);
+                  } else if (event.type === "error") {
+                    this.qaAiLog.push("Error: " + event.error);
+                    break outer;
+                  } else if (event.type === "done") {
+                    // Merge AI results back into transactions by _idx
+                    const byIdx = {};
+                    for (const tx of event.transactions) byIdx[tx._idx] = tx;
+                    this.transactions = this.transactions.map((tx) =>
+                      byIdx[tx._idx] ? { ...byIdx[tx._idx] } : tx,
+                    );
+                    this.qaAiLog.push("Done! Refreshing groups…");
+                    await new Promise((r) => setTimeout(r, 300));
+                    this.openQuickAssign(); // rebuild groups with new data
+                    break outer;
+                  }
+                }
+              }
+            } catch (e) {
+              this.qaAiLog.push("Error: " + e.message);
+            } finally {
+              this.qaAiRunning = false;
+            }
+          },
+
+          handleCsvFile(evt) {
+            const f = evt.target.files[0];
+            if (f) {
+              this.csvFile = f;
+              this.csvFileName = f.name;
+            }
+          },
+          handleCsvDrop(evt) {
+            const f = evt.dataTransfer.files[0];
+            if (f && (f.name.endsWith(".csv") || f.type === "text/csv")) {
+              this.csvFile = f;
+              this.csvFileName = f.name;
+              evt.currentTarget.classList.remove("drop-zone-active");
+            }
+          },
+          clearCsv() {
+            this.csvFile = null;
+            this.csvFileName = "";
+            this.$refs.csvInput.value = "";
+          },
+
+          handleDbFile(evt) {
+            const f = evt.target.files[0];
+            if (f) {
+              this.dbFile = f;
+              this.dbFileName = f.name;
+              this.uploadDb(f);
+            }
+          },
+          handleDbDrop(evt) {
+            const f = evt.dataTransfer.files[0];
+            if (f) {
+              this.dbFile = f;
+              this.dbFileName = f.name;
+              this.uploadDb(f);
+              evt.currentTarget.classList.remove("drop-zone-active");
+            }
+          },
+          clearDb() {
+            this.dbFile = null;
+            this.dbFileName = "";
+            this.categories = [];
+            this.$refs.dbInput.value = "";
+          },
+
+          async uploadDb(file) {
+            const fd = new FormData();
+            fd.append("db_file", file);
+            try {
+              const res = await fetch("/api/parse-db", {
+                method: "POST",
+                body: fd,
+              });
+              const data = await res.json();
+              if (!res.ok) {
+                this.error = data.error || "Failed to read database.";
+                return;
+              }
+              this.categories = data.categories;
+            } catch (e) {
+              this.error = "Network error reading database.";
+            }
+          },
+
+          // ─────────────────────────────────────────────────────────
+          // Step 1 → 2
+          // ─────────────────────────────────────────────────────────
+
+          async submitStep1() {
+            if (!this.csvFile) return;
+            this.loading = true;
+            this.error = "";
+            const fd = new FormData();
+            fd.append("csv_file", this.csvFile);
+            try {
+              const res = await fetch("/api/parse-csv", {
+                method: "POST",
+                body: fd,
+              });
+              const data = await res.json();
+              if (!res.ok) {
+                this.error = data.error || "Failed to parse CSV.";
+                return;
+              }
+
+              this.detectedFormat = data.detected_format;
+              this.detectedDisplay = data.detected_display;
+              this.columns = data.columns;
+              this.sampleRows = data.sample_rows;
+              this.totalRows = data.total_rows;
+              this.rawRows = data.rows;
+              this.dateFormatPresets = data.date_format_presets;
+              this.mapping = { ...data.suggested_mapping };
+              this.step = 2;
+            } catch (e) {
+              this.error = "Network error. Is the server running?";
+            } finally {
+              this.loading = false;
+            }
+          },
+
+          // ─────────────────────────────────────────────────────────
+          // Step 2 → 3
+          // ─────────────────────────────────────────────────────────
+
+          async submitStep2() {
+            if (!this.mappingValid) return;
+            this.loading = true;
+            this.isProcessing = true;
+            this.processingLog = [];
+            this.processingBatch = 0;
+            this.processingTotalBatches = 0;
+            this.error = "";
+            try {
+              const res = await fetch("/api/process", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  rows: this.rawRows,
+                  mapping: this.mapping,
+                  account_name: this.accountName,
+                  categories: this.categories,
+                  use_ollama:
+                    this.useOllama &&
+                    this.ollamaAvailable &&
+                    this.ollamaModelReady,
+                }),
+              });
+
+              if (!res.ok) {
+                const err = await res.json().catch(() => ({}));
+                this.error = err.error || "Processing failed.";
+                return;
+              }
+
+              const reader = res.body.getReader();
+              const decoder = new TextDecoder();
+              let buffer = "";
+
+              const scrollLog = () => {
+                this.$nextTick(() => {
+                  const el = this.$refs.logBox;
+                  if (el) el.scrollTop = el.scrollHeight;
+                });
+              };
+
+              outer: while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                buffer += decoder.decode(value, { stream: true });
+                const lines = buffer.split("\n");
+                buffer = lines.pop();
+                for (const line of lines) {
+                  if (!line.startsWith("data: ")) continue;
+                  let event;
+                  try {
+                    event = JSON.parse(line.slice(6));
+                  } catch {
+                    continue;
+                  }
+                  if (event.type === "keepalive") continue;
+                  if (event.type === "status") {
+                    this.processingLog.push({
+                      text: event.message,
+                      kind: "info",
+                    });
+                    scrollLog();
+                  } else if (event.type === "progress") {
+                    this.processingBatch = event.batch;
+                    this.processingTotalBatches = event.total_batches;
+                    this.processingLog.push({
+                      text: event.message,
+                      kind: "ai",
+                    });
+                    scrollLog();
+                  } else if (event.type === "error") {
+                    this.processingLog.push({
+                      text: event.error,
+                      kind: "error",
+                    });
+                    this.error = event.error;
+                    scrollLog();
+                    break outer;
+                  } else if (event.type === "done") {
+                    this.processingLog.push({
+                      text: "Done! Loading review…",
+                      kind: "info",
+                    });
+                    scrollLog();
+                    await new Promise((r) => setTimeout(r, 400));
+                    this.transactions = event.transactions.map((tx, i) => ({
+                      ...tx,
+                      _idx: i,
+                    }));
+                    this.categoryNames = event.category_names;
+                    this.builtinRemap = event.builtin_remap || {};
+                    this.totalLearned = event.total_learned || 0;
+                    this.page = 1;
+                    this.search = "";
+                    this.step = 3;
+                    break outer;
+                  }
+                }
+              }
+            } catch (e) {
+              this.error = "Network error during processing.";
+            } finally {
+              this.loading = false;
+              this.isProcessing = false;
+            }
+          },
+
+          // ─────────────────────────────────────────────────────────
+          // Step 3 → Export
+          // ─────────────────────────────────────────────────────────
+
+          async submitStep3() {
+            this.loading = true;
+            this.error = "";
+            // Save category corrections before exporting
+            await this._saveCorrections();
+            await this._doExport();
+            this.step = 4;
+            this.loading = false;
+          },
+
+          async _saveCorrections() {
+            // Collect transactions where user changed the category from what was auto-assigned
+            const corrections = this.transactions
+              .filter(
+                (tx) =>
+                  tx.include &&
+                  tx.category !== tx._originalCategory &&
+                  tx.category !== "Uncategorized",
+              )
+              .map((tx) => ({ title: tx.title, category: tx.category }));
+            if (!corrections.length) return;
+            try {
+              const res = await fetch("/api/learn", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ corrections }),
+              });
+              if (res.ok) {
+                const data = await res.json();
+                this.learnedThisSession = data.new_mappings || 0;
+                this.totalLearned = data.total_learned || this.totalLearned;
+              }
+            } catch (_) {
+              /* silently skip */
+            }
+          },
+
+          async downloadAgain() {
+            await this._doExport();
+          },
+
+          async _doExport() {
+            try {
+              const res = await fetch("/api/export", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ transactions: this.transactions }),
+              });
+              if (!res.ok) {
+                const data = await res.json();
+                this.error = data.error || "Export failed.";
+                return;
+              }
+              const blob = await res.blob();
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement("a");
+              a.href = url;
+              a.download = "cashew_import.csv";
+              document.body.appendChild(a);
+              a.click();
+              document.body.removeChild(a);
+              URL.revokeObjectURL(url);
+            } catch (e) {
+              this.error = "Network error during export.";
+            }
+          },
+
+          // ─────────────────────────────────────────────────────────
+          // Helpers
+          // ─────────────────────────────────────────────────────────
+
+          selectAll(val) {
+            this.filteredTransactions.forEach((tx) => (tx.include = val));
+          },
+
+          async pullOllamaModel() {
+            this.ollamaPulling = true;
+            try {
+              const res = await fetch("/api/ollama-pull", { method: "POST" });
+              const data = await res.json();
+              if (res.ok) {
+                this.ollamaModelReady = true;
+              } else {
+                this.error = data.error || "Model pull failed.";
+              }
+            } catch (e) {
+              this.error = "Network error during model pull.";
+            } finally {
+              this.ollamaPulling = false;
+            }
+          },
+
+          resetWizard() {
+            this.step = 1;
+            this.error = "";
+            this.csvFile = null;
+            this.csvFileName = "";
+            this.dbFile = null;
+            this.dbFileName = "";
+            this.categories = [];
+            this.transactions = [];
+            this.accountName = "";
+            this.search = "";
+            this.useOllama = false;
+          },
+        };
+      }
+    </script>
+  </body>
+</html>
