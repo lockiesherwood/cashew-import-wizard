@@ -51,11 +51,12 @@ KNOWN_FORMATS = {
 DATE_FORMAT_PRESETS = [
     {"label": "DD/MM/YYYY (e.g. 14/04/2026)", "value": "%d/%m/%Y"},
     {"label": "DD/MM/YY (e.g. 14/04/26)", "value": "%d/%m/%y"},
+    {"label": "DD-MM-YYYY (e.g. 14-04-2026)", "value": "%d-%m-%Y"},
+    {"label": "DD-MM-YY (e.g. 14-04-26)", "value": "%d-%m-%y"},
     {"label": "DD Mon YY (e.g. 13 Apr 26)", "value": "%d %b %y"},
     {"label": "DD Mon YYYY (e.g. 13 Apr 2026)", "value": "%d %b %Y"},
     {"label": "YYYY-MM-DD (e.g. 2026-04-14)", "value": "%Y-%m-%d"},
     {"label": "MM/DD/YYYY (e.g. 04/14/2026)", "value": "%m/%d/%Y"},
-    {"label": "DD-MM-YYYY (e.g. 14-04-2026)", "value": "%d-%m-%Y"},
 ]
 
 

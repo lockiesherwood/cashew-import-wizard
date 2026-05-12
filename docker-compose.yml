@@ -8,6 +8,14 @@ services:
     # Expose on host so you can run: docker exec cashew-ollama ollama pull llama3.2:3b
     ports:
       - "11434:11434"
+    # GPU acceleration for NVIDIA cards
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
 
   cashew-wizard:
     build: .

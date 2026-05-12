@@ -1,70 +1,120 @@
 """
 Persistent learned mappings for Cashew Import Wizard.
 
-Stores user corrections as { normalized_title: category_name } in
-/data/learned_mappings.json, which is mounted as a Docker volume so it
-survives container rebuilds and restarts.
+Stores user corrections in /data/learned_mappings.db (SQLite database)
+which is mounted as a Docker volume so it survives container rebuilds
+and restarts.
 
 Each user's cashew.db has different category names, so learned mappings
 are stored with the exact category name the user confirmed.
 """
-import json
 import os
+import sqlite3
 from pathlib import Path
 
 DATA_DIR     = Path(os.environ.get("DATA_DIR", "/data"))
-LEARNED_FILE = DATA_DIR / "learned_mappings.json"
+LEARNED_DB   = DATA_DIR / "learned_mappings.db"
+
+
+def _get_connection():
+    """Get a connection to the learned mappings database."""
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(LEARNED_DB)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def _init_db():
+    """Initialize the database schema if it doesn't exist."""
+    try:
+        conn = _get_connection()
+        cursor = conn.cursor()
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS learned_mappings (
+                title TEXT PRIMARY KEY,
+                category TEXT NOT NULL,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        conn.commit()
+        conn.close()
+    except Exception:
+        pass
 
 
 def load_learned() -> dict[str, str]:
     """
-    Load all learned mappings.
+    Load all learned mappings from the database.
     Returns a dict of { lowercased_title: category_name }.
-    Returns empty dict if the file doesn't exist or can't be read.
+    Returns empty dict if the database doesn't exist or can't be read.
     """
     try:
-        if LEARNED_FILE.exists():
-            with open(LEARNED_FILE, "r", encoding="utf-8") as f:
-                data = json.load(f)
-            if isinstance(data, dict):
-                return {k.lower().strip(): str(v).strip() for k, v in data.items()}
+        _init_db()
+        conn = _get_connection()
+        cursor = conn.cursor()
+        cursor.execute("SELECT title, category FROM learned_mappings")
+        mappings = {row["title"].lower().strip(): row["category"].strip() 
+                   for row in cursor.fetchall()}
+        conn.close()
+        return mappings
     except Exception:
-        pass
-    return {}
+        return {}
 
 
 def save_corrections(corrections: list[dict]) -> int:
     """
-    Merge a list of { title, category } corrections into the learned file.
+    Merge a list of { title, category } corrections into the learned database.
     - Skips entries where category is empty or 'Uncategorized'.
     - The title is lowercased and stripped before storing.
     - Returns the number of *new* entries added (not updated).
     """
-    existing = load_learned()
-    before   = len(existing)
-
-    for item in corrections:
-        title    = str(item.get("title", "")).lower().strip()
-        category = str(item.get("category", "")).strip()
-        if title and category and category != "Uncategorized":
-            existing[title] = category
-
-    after = len(existing)
-
     try:
-        DATA_DIR.mkdir(parents=True, exist_ok=True)
-        with open(LEARNED_FILE, "w", encoding="utf-8") as f:
-            json.dump(existing, f, indent=2, ensure_ascii=False, sort_keys=True)
+        _init_db()
+        existing = load_learned()
+        before = len(existing)
+        
+        conn = _get_connection()
+        cursor = conn.cursor()
+        
+        for item in corrections:
+            title = str(item.get("title", "")).lower().strip()
+            category = str(item.get("category", "")).strip()
+            if title and category and category != "Uncategorized":
+                cursor.execute("""
+                    INSERT INTO learned_mappings (title, category, updated_at)
+                    VALUES (?, ?, CURRENT_TIMESTAMP)
+                    ON CONFLICT(title) DO UPDATE SET 
+                        category = excluded.category,
+                        updated_at = CURRENT_TIMESTAMP
+                """, (title, category))
+        
+        conn.commit()
+        
+        # Get count after to calculate new entries
+        cursor.execute("SELECT COUNT(*) as count FROM learned_mappings")
+        after = cursor.fetchone()["count"]
+        
+        conn.close()
+        return after - before
     except Exception:
-        pass  # Silently skip — learned mappings are a nice-to-have
-
-    return after - before
+        return 0  # Silently skip — learned mappings are a nice-to-have
 
 
 def get_stats() -> dict:
-    """Return stats about the learned mappings file."""
-    mappings = load_learned()
-    return {
-        "total_learned": len(mappings),
-        "file_exists":   LEARNED_FILE.exists(),
-    }
+    """Return stats about the learned mappings database."""
+    try:
+        _init_db()
+        conn = _get_connection()
+        cursor = conn.cursor()
+        cursor.execute("SELECT COUNT(*) as count FROM learned_mappings")
+        count = cursor.fetchone()["count"]
+        conn.close()
+        return {
+            "total_learned": count,
+            "file_exists": LEARNED_DB.exists(),
+        }
+    except Exception:
+        return {
+            "total_learned": 0,
+            "file_exists": False,
+        }
